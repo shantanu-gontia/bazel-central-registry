@@ -1,0 +1,90 @@
+# Bazel build for mold, mirroring the upstream Cargo workspace:
+#
+#   Cargo.toml         -> :mold_lib       (the linker, generic over the target)
+#   arch/*/Cargo.toml  -> :mold_target_*  (the linker instantiated for a target)
+#   cli/Cargo.toml     -> :mold           (the executable)
+#
+# build.rs is not run. The C code it compiles is :lto_message, and the version
+# string it computes is set in rustc_env. mold-wrapper.so is not built, so
+# `mold -run` is not supported.
+#
+# Third-party crates come from upstream's Cargo.lock through crate_universe.
+# When updating mold or rules_rust, regenerate cargo-bazel-lock.json by copying
+# MODULE.bazel and the overlay into the upstream source tree and running
+# `CARGO_BAZEL_REPIN=1 bazel mod deps` there.
+
+load("@mold_crates//:defs.bzl", "all_crate_deps")
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
+
+# The directories under arch/, which are also the feature names in
+# cli/Cargo.toml.
+TARGETS = [
+    "arm32",
+    "arm32be",
+    "arm64",
+    "arm64be",
+    "i386",
+    "loongarch32",
+    "loongarch64",
+    "m68k",
+    "ppc32",
+    "ppc64v1",
+    "ppc64v2",
+    "riscv32",
+    "riscv32be",
+    "riscv64",
+    "riscv64be",
+    "s390x",
+    "sh4",
+    "sh4be",
+    "sparc64",
+    "x86_64",
+]
+
+EDITION = "2024"
+
+# Set by [profile.release] in Cargo.toml.
+RUSTC_FLAGS = ["-Cpanic=abort"]
+
+cc_library(
+    name = "lto_message",
+    srcs = ["c/lto-message.c"],
+)
+
+rust_library(
+    name = "mold_lib",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "mold",
+    edition = EDITION,
+    link_deps = [":lto_message"],
+    rustc_env = {
+        "MOLD_VERSION": "mold %s (compatible with GNU ld)" % module_version().split(".bcr.", 1)[0],
+    },
+    rustc_flags = RUSTC_FLAGS,
+    deps = all_crate_deps(normal = True),
+)
+
+[
+    rust_library(
+        name = "mold_target_" + target,
+        srcs = ["arch/%s/lib.rs" % target],
+        edition = EDITION,
+        rustc_flags = RUSTC_FLAGS,
+        deps = [":mold_lib"],
+    )
+    for target in TARGETS
+]
+
+rust_binary(
+    name = "mold",
+    srcs = ["cli/main.rs"],
+    crate_features = TARGETS,
+    edition = EDITION,
+    rustc_flags = RUSTC_FLAGS,
+    visibility = ["//visibility:public"],
+    deps = all_crate_deps(
+        package_name = "cli",
+        normal = True,
+    ) + [":mold_lib"] + [":mold_target_" + target for target in TARGETS],
+)

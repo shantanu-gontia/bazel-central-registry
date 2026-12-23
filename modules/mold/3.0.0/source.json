@@ -1,0 +1,9 @@
+{
+    "url": "https://github.com/rui314/mold/archive/refs/tags/v3.0.0.tar.gz",
+    "integrity": "sha256-He6DfiJ7DD8mYd72Au+N3AuImuWx0owd3sXyngjlzrU=",
+    "strip_prefix": "mold-3.0.0",
+    "overlay": {
+        "BUILD.bazel": "sha256-z2wV9hlyXj8gLsdhR2J6Vtde+ks1MQ8a5cWUBxtfghg=",
+        "cargo-bazel-lock.json": "sha256-RbxBP1myjDWApnTq/6kasqr/dQY81Lc6Oh5PzdKKp4g="
+    }
+}
